@@ -1,3 +1,10 @@
+[![Try it online](https://img.shields.io/badge/Try%20it%20online-hstego.com-2ea44f)](https://hstego.com)
+
+> **Try it online, without installing anything:** [hstego.com](https://hstego.com)
+> is the web version of HStego. It works in your browser, so images, messages
+> and passwords are never sent to a server, and it is compatible with this tool:
+> images made in the browser can be extracted here and vice versa.
+
 ## What is HStego?
 
 
@@ -5,8 +12,7 @@
 This tool uses some of the most advanced steganography methods known today, along with an upper limit on the amount of data that can be hidden so that it cannot be reliably detected by modern steganography tools.
 
 
-> **WARNING:** This tool is in a ALPHA stage. Use at your own risk. <br>
-> If you find any problem, please open an [issue](https://github.com/daniellerch/hstego/issues).
+If you find any problem, please open an [issue](https://github.com/daniellerch/hstego/issues).
 
 
 
