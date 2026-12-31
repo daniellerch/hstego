@@ -1084,26 +1084,60 @@ class J_UNIWARD:
 
 
         stego = Stego()
-        msg_bits = split_by_capacity(message, effective_capacities)
-
+        covers = [jpg["coef_arrays"][c].copy() for c in range(n_channels)]
+        channel_costs = []
         for c in range(n_channels):
             quant = jpg["quant_tables"][jpg["comp_info"][c]["quant_tbl_no"]]
 
-            cost = self.cost_fn(jpg["coef_arrays"][c], I[:,:,c], quant)
-            costs_m1, costs_p1 = self.cost_polarization(
-                          cost, jpg["coef_arrays"][c], 
-                          spatial_uncompress[c], quant)
+            cost = self.cost_fn(covers[c], I[:,:,c], quant)
+            channel_costs.append(self.cost_polarization(
+                          cost, covers[c], spatial_uncompress[c], quant))
 
-            if c == 0:
-                jpg["coef_arrays"][c] = stego.hide_header_and_raw(
-                          header, msg_bits[c], jpg["coef_arrays"][c],
-                          costs_m1, costs_p1, password_seed,
-                          mx=1016, mn=-1016)
-            else:
-                jpg["coef_arrays"][c] = stego.hide_raw(
-                          msg_bits[c], jpg["coef_arrays"][c],
-                          costs_m1, costs_p1, password_seed,
-                          mx=1016, mn=-1016)
+        # The message is split between channels in proportion to their
+        # capacity, which depends on the number of non-zero coefficients.
+        # Embedding changes that number and the extractor computes it from
+        # the stego image, so the split is taken from the stego image and the
+        # embedding is repeated until the split it implies is the one used.
+        # When a count sits on a capacity boundary, two splits can send each
+        # other back and forth; the payload is then encrypted again (new salt
+        # and nonce, same length), which changes the embedding changes and
+        # breaks the cycle.
+        lengths = split_lengths_by_capacity(len(message), effective_capacities)
+        for attempt in range(12):
+            offset = 0
+            for c in range(n_channels):
+                chunk = message[offset:offset + lengths[c]]
+                offset += lengths[c]
+                costs_m1, costs_p1 = channel_costs[c]
+                if c == 0:
+                    jpg["coef_arrays"][c] = stego.hide_header_and_raw(
+                              header, chunk, covers[c],
+                              costs_m1, costs_p1, password_seed,
+                              mx=1016, mn=-1016)
+                else:
+                    jpg["coef_arrays"][c] = stego.hide_raw(
+                              chunk, covers[c],
+                              costs_m1, costs_p1, password_seed,
+                              mx=1016, mn=-1016)
+            try:
+                read_lengths = split_lengths_by_capacity(
+                    len(message), effective_payload_capacities([
+                        jpg_channel_capacity(jpg["coef_arrays"][c])
+                        for c in range(n_channels)]))
+            except ValueError:
+                read_lengths = None
+            if read_lengths == lengths:
+                break
+            if read_lengths is None or attempt % 2 == 1:
+                message = cipher.encrypt(msg_file_path)
+            if read_lengths is not None:
+                lengths = read_lengths
+        else:
+            read_lengths = None
+        if read_lengths is None:
+            raise ValueError("The message could not be hidden in a way that "
+                             "can be read back from this image. Try a "
+                             "shorter message or another image.")
 
         jpeg_save(jpg, output_img_path)
 
