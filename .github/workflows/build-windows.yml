@@ -35,11 +35,10 @@ jobs:
         run: |
           pyinstaller hstego-win.spec
 
-      - name: Smoke test executable
-        shell: pwsh
+      - name: Test embedding and extraction with the executable
+        timeout-minutes: 30
         run: |
-          $executable = Get-ChildItem dist -Filter "hstego-*-win.amd64.exe" | Select-Object -First 1
-          & $executable.FullName capacity testing\cover.png --raw
+          python testing/test_executable.py "dist/hstego-*-win.amd64.exe"
 
       - name: Show build output
         shell: pwsh
@@ -87,6 +86,11 @@ jobs:
       - name: Smoke test executable
         run: |
           ./dist/hstego-*-linux.x86_64 capacity testing/cover.png --raw
+
+      - name: Test embedding and extraction with the executable
+        timeout-minutes: 30
+        run: |
+          python3 testing/test_executable.py "dist/hstego-*-linux.x86_64"
 
       - name: Show build output
         run: |
