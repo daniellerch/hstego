@@ -36,8 +36,8 @@ be used using the
 [command line](#command-line-examples).
 
 Download Links:
-- [Linux x86\_64 v0.6.2](https://github.com/daniellerch/hstego/releases/download/v0.6.2/hstego-0.6.2-linux.x86_64)
-- [Windows AMD64 v0.6.2](https://github.com/daniellerch/hstego/releases/download/v0.6.2/hstego-0.6.2-win.amd64.exe)
+- [Linux x86\_64 v0.6.3](https://github.com/daniellerch/hstego/releases/download/v0.6.3/hstego-0.6.3-linux.x86_64)
+- [Windows AMD64 v0.6.3](https://github.com/daniellerch/hstego/releases/download/v0.6.3/hstego-0.6.3-win.amd64.exe)
 
 
 ## Install from Snap
@@ -115,7 +115,7 @@ hstego.py extract stego.jpg content.txt MyP4ssw0rd101
 You can install HStego with the following commands:
 ```bash 
 sudo pip3 install imageio numpy scipy pycryptodome numba Pillow
-sudo pip3 install git+https://github.com/daniellerch/hstego.git@v0.6.2
+sudo pip3 install git+https://github.com/daniellerch/hstego.git@v0.6.3
 ```
 
 Uninstall with:

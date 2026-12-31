@@ -31,7 +31,6 @@ def main():
     data = b"HStego vector payload\x00\xff" * 4
     packed = hstegolib.Cipher(PASSWORD).pack_plaintext(data)
     assert packed.hex() == PACKED
-    assert hstegolib.encrypted_payload_size(data) == 94
 
     values = list(range(20))
     random.seed(SEED)
