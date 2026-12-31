@@ -133,6 +133,22 @@ def validate_image_resource(path):
     return width, height
 # }}}
 
+# {{{ validate_cover_image()
+def validate_cover_image(path):
+    """Checks that a message can be hidden in the image."""
+    validate_image_resource(path)
+    if not is_ext(path, SPATIAL_EXT):
+        return
+    with Image.open(path) as img:
+        pixels = np.asarray(img)
+    if pixels.dtype == bool:
+        raise ValueError("1-bit images are not supported")
+    if pixels.dtype != np.uint8:
+        raise ValueError("Only images with 8 bits per channel are supported")
+    if pixels.ndim == 3 and pixels.shape[2] < 3:
+        raise ValueError("Grayscale images with alpha channel are not supported")
+# }}}
+
 # {{{ jpeg_load()
 def jpeg_load(path, use_blocks=False):
 
@@ -724,11 +740,13 @@ class S_UNIWARD:
 
             X = scipy.signal.convolve2d(1./(np.abs(R0)+sgm), np.rot90(np.abs(F[i]), 2), 'same');
 
+            # With kernels of even size, the two 'same' convolutions leave the
+            # result one pixel down and to the right.
             if F[0].shape[0]%2 == 0:
-                X = np.roll(X, 1, axis=0)
+                X = np.roll(X, -1, axis=0)
 
             if F[0].shape[1]%2 == 0:
-                X = np.roll(X, 1, axis=1)
+                X = np.roll(X, -1, axis=1)
 
             X = X[(X.shape[0]-k)//2:-(X.shape[0]-k)//2, (X.shape[1]-l)//2:-(X.shape[1]-l)//2]
             rho += X
@@ -749,7 +767,7 @@ class S_UNIWARD:
 
     def embed(self, input_img_path, msg_file_path, password, output_img_path):
 
-        validate_image_resource(input_img_path)
+        validate_cover_image(input_img_path)
         I = imageio.imread(input_img_path)
         
         n_channels = 3

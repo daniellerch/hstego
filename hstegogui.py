@@ -535,7 +535,7 @@ class StepScreen:
                 return
 
             try:
-                hstegolib.validate_image_resource(filename)
+                hstegolib.validate_cover_image(filename)
             except Exception as e:
                 messagebox.showerror('Error', str(e))
                 return
