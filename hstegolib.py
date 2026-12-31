@@ -15,7 +15,6 @@ import importlib.machinery
 
 import scipy.signal
 import scipy.fftpack
-import scipy.ndimage
 import numpy as np
 
 from PIL import Image
@@ -897,25 +896,17 @@ def compress(spatial, quant):
     return dct
     # }}}
 
-def upsample(Cb, Cr, Y_shape):
-    # {{{ Undo chroma upsampling
-    height_r = Y_shape[0] / Cb.shape[0]
-    width_r = Y_shape[1] / Cb.shape[1]
-    if height_r > 1 or width_r > 1:
-        Cb_upsampled = scipy.ndimage.zoom(Cb, (height_r, width_r), order=1)
-        Cr_upsampled = scipy.ndimage.zoom(Cr, (height_r, width_r), order=1)
-    else:
-        Cb_upsampled, Cr_upsampled = Cb, Cr
-    return Cb_upsampled, Cr_upsampled
-    # }}}
-
-def YCbCr_to_RGB(Y, Cb, Cr):
-    # {{{
-    Cbu, Cru = upsample(Cb, Cr, Y.shape)
-    R = Y + 1.402 * (Cru-128)
-    G = Y - 0.34414 * (Cbu-128)  - 0.71414 * (Cru-128) 
-    B = Y + 1.772 * (Cbu-128)
-    return np.stack((R, G, B), -1)
+def wiener3(image):
+    # {{{ Adaptive 3x3 Wiener filter with symmetric borders. The noise power is
+    # the mean of the local variances.
+    padded = np.pad(image, 1, 'symmetric')
+    window = np.ones((3, 3))
+    mean = scipy.signal.correlate2d(padded, window, mode='valid') / 9
+    variance = scipy.signal.correlate2d(padded**2, window, mode='valid') / 9 - mean**2
+    noise = np.mean(variance)
+    smooth = variance <= noise
+    gain = 1 - noise / np.where(smooth, 1, variance)
+    return np.where(smooth, mean, mean + (image - mean) * gain)
     # }}}
 
 
@@ -932,8 +923,11 @@ def cost_fn_fast(coeffs, wavelet_impact_array, RC, pad_size):
         for col in range(l):
             mod_row = row % 8
             mod_col = col % 8
-            sub_rows = np.array(list(range(row-mod_row-6+pad_size-1, row-mod_row+16+pad_size)))
-            sub_cols = np.array(list(range(col-mod_col-6+pad_size-1, col-mod_col+16+pad_size)))
+            # Wavelet coefficients whose 16x16 support overlaps the 8x8 block.
+            # correlate2d(..., 'same') places the filter from -7 to +8, so they
+            # go from -8 to +14 relative to the first pixel of the block.
+            sub_rows = np.array(list(range(row-mod_row-8+pad_size, row-mod_row+15+pad_size)))
+            sub_cols = np.array(list(range(col-mod_col-8+pad_size, col-mod_col+15+pad_size)))
 
             for f_index in range(3):
                 RC_sub = RC[f_index][sub_rows][:,sub_cols]
@@ -1020,13 +1014,16 @@ class J_UNIWARD:
         m = 0.65
 
         print("coeffs shape:", coeffs.shape)
-        precover = scipy.signal.wiener(spatial, (3,3)) 
+        precover = wiener3(spatial)
         print("precover shape:", coeffs.shape)
         coeffs_estim = compress(precover, quant)
         print("coeffs_estim shape:", coeffs_estim.shape)
 
         # polarize
-        s = np.sign(coeffs_estim-coeffs)
+        # In flat areas the estimate equals the coefficient up to rounding, so
+        # there is no direction to favor.
+        diff = coeffs_estim-coeffs
+        s = np.where(np.abs(diff) < 1e-6, 0, np.sign(diff))
         rho_p1[s>0] = m*rho_p1[s>0]
         rho_m1[s<0] = m*rho_m1[s<0]
 
@@ -1050,9 +1047,7 @@ class J_UNIWARD:
         if jpg["jpeg_components"] == 1:
             n_channels = 1
             quant = jpg["quant_tables"][jpg["comp_info"][0]["quant_tbl_no"]]
-            I = uncompress(jpg["coef_arrays"][0], quant)
-            I = I[..., np.newaxis]
-            spatial_uncompress = (I[:, :, 0],)
+            spatial_uncompress = (uncompress(jpg["coef_arrays"][0], quant),)
         else:
             n_channels = 3
             Y = uncompress(jpg["coef_arrays"][0],
@@ -1062,7 +1057,6 @@ class J_UNIWARD:
             Cr = uncompress(jpg["coef_arrays"][2],
                             jpg["quant_tables"][jpg["comp_info"][2]["quant_tbl_no"]])
             spatial_uncompress = (Y, Cb, Cr)
-            I = YCbCr_to_RGB(Y, Cb, Cr)
 
         cipher = Cipher(password)
         message = cipher.encrypt(msg_file_path)
@@ -1089,7 +1083,9 @@ class J_UNIWARD:
         for c in range(n_channels):
             quant = jpg["quant_tables"][jpg["comp_info"][c]["quant_tbl_no"]]
 
-            cost = self.cost_fn(covers[c], I[:,:,c], quant)
+            # The costs of each component come from its own plane, which has
+            # the size of its coefficients also with chroma subsampling.
+            cost = self.cost_fn(covers[c], spatial_uncompress[c], quant)
             channel_costs.append(self.cost_polarization(
                           cost, covers[c], spatial_uncompress[c], quant))
 
